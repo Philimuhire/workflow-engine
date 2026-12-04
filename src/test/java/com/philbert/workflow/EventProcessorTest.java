@@ -12,6 +12,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 class EventProcessorTest {
 
@@ -102,6 +103,24 @@ class EventProcessorTest {
         assertEquals(100, notified.size());
         assertTrue(notified.contains("build-for-sale-42"));
         assertEquals(200, results.size());
+    }
+
+    @Test
+    @Timeout(5)
+    void crashingResultListenerDoesNotKillWorkers() throws InterruptedException {
+        AtomicInteger handled = new AtomicInteger();
+        engine.addRule(new Rule("count", "sale.approved", List.of((event, emitter) -> handled.incrementAndGet())));
+        EventProcessor processor = new EventProcessor(engine, 2, result -> {
+            throw new IllegalStateException("listener bug");
+        });
+
+        processor.start();
+        for (int i = 0; i < 5; i++) {
+            processor.submit(new Event("sale.approved", "sale-" + i));
+        }
+        processor.shutdown();
+
+        assertEquals(5, handled.get());
     }
 
     @Test

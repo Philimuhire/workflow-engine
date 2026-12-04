@@ -99,10 +99,18 @@ public class EventProcessor {
                 for (Event next : result.emittedEvents()) {
                     enqueue(next);
                 }
-                resultListener.accept(result);
+                notifyListener(result);
             } finally {
                 finished();
             }
+        }
+    }
+
+    private void notifyListener(HandleResult result) {
+        try {
+            resultListener.accept(result);
+        } catch (RuntimeException e) {
+            System.err.println(Thread.currentThread().getName() + ": result listener failed: " + e);
         }
     }
 }
