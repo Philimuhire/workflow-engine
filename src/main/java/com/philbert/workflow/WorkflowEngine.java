@@ -33,18 +33,30 @@ public class WorkflowEngine {
         }
         List<String> succeeded = new ArrayList<>();
         List<RuleFailure> failures = new ArrayList<>();
+        List<Event> emitted = new ArrayList<>();
         for (Rule rule : rules) {
             if (!rule.matches(event)) {
                 continue;
             }
-           
+            List<Event> emittedByRule = new ArrayList<>();
             try {
-                rule.run(event);
+                rule.run(event, emitterFor(rule, emittedByRule));
                 succeeded.add(rule.name());
+                emitted.addAll(emittedByRule);
             } catch (RuntimeException e) {
                 failures.add(new RuleFailure(rule.name(), e));
             }
         }
-        return new HandleResult(succeeded, failures);
+        return new HandleResult(succeeded, failures, emitted);
+    }
+
+    private static EventEmitter emitterFor(Rule rule, List<Event> collected) {
+        return (eventType, recordId) -> {
+            if (!rule.emittedEventTypes().contains(eventType)) {
+                throw new IllegalStateException("rule '" + rule.name()
+                        + "' emitted undeclared event type: " + eventType);
+            }
+            collected.add(new Event(eventType, recordId));
+        };
     }
 }

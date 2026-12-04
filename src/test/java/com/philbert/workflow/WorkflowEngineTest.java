@@ -17,7 +17,7 @@ class WorkflowEngineTest {
     private final List<String> calls = new ArrayList<>();
 
     private Rule recordingRule(String name, String triggerEventType) {
-        return new Rule(name, triggerEventType, List.of(event -> calls.add(name)));
+        return new Rule(name, triggerEventType, List.of((event, emitter) -> calls.add(name)));
     }
 
     @Test
@@ -66,7 +66,7 @@ class WorkflowEngineTest {
         RecordStore store = new RecordStore();
         store.add(new DataRecord("sale-1", "Sale"));
         engine.addRule(new Rule("create-build", "sale.approved", List.of(
-                event -> store.add(new DataRecord("build-for-" + event.recordId(), "Build")))));
+                (event, emitter) -> store.add(new DataRecord("build-for-" + event.recordId(), "Build")))));
 
         engine.handle(new Event("sale.approved", "sale-1"));
 
@@ -77,7 +77,7 @@ class WorkflowEngineTest {
     @Test
     void failingRuleDoesNotStopOtherRules() {
         RuntimeException boom = new IllegalStateException("build service down");
-        engine.addRule(new Rule("create-build", "sale.approved", List.of(event -> { throw boom; })));
+        engine.addRule(new Rule("create-build", "sale.approved", List.of((event, emitter) -> { throw boom; })));
         engine.addRule(recordingRule("notify-manager", "sale.approved"));
 
         HandleResult result = engine.handle(new Event("sale.approved", "sale-1"));
@@ -93,8 +93,8 @@ class WorkflowEngineTest {
     @Test
     void failingActionStopsTheRestOfItsOwnRule() {
         engine.addRule(new Rule("create-and-notify", "sale.approved", List.of(
-                event -> { throw new IllegalStateException("build service down"); },
-                event -> calls.add("notify manager"))));
+                (event, emitter) -> { throw new IllegalStateException("build service down"); },
+                (event, emitter) -> calls.add("notify manager"))));
 
         HandleResult result = engine.handle(new Event("sale.approved", "sale-1"));
 
@@ -111,8 +111,8 @@ class WorkflowEngineTest {
 
     @Test
     void rejectsRuleThatWouldCreateACycle() {
-        engine.addRule(new Rule("create-build", "sale.approved", List.of(event -> { }), Set.of("build.created")));
-        Rule reapprove = new Rule("reapprove-sale", "build.created", List.of(event -> { }), Set.of("sale.approved"));
+        engine.addRule(new Rule("create-build", "sale.approved", List.of((event, emitter) -> { }), Set.of("build.created")));
+        Rule reapprove = new Rule("reapprove-sale", "build.created", List.of((event, emitter) -> { }), Set.of("sale.approved"));
 
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> engine.addRule(reapprove));
 
@@ -122,10 +122,45 @@ class WorkflowEngineTest {
 
     @Test
     void acceptsChainOfRulesWithoutCycle() {
-        engine.addRule(new Rule("create-build", "sale.approved", List.of(event -> { }), Set.of("build.created")));
-        engine.addRule(new Rule("notify-manager", "build.created", List.of(event -> { })));
+        engine.addRule(new Rule("create-build", "sale.approved", List.of((event, emitter) -> { }), Set.of("build.created")));
+        engine.addRule(new Rule("notify-manager", "build.created", List.of((event, emitter) -> { })));
 
         assertEquals(2, engine.getRules().size());
+    }
+
+    @Test
+    void declaredEmittedEventsAreReturnedInResult() {
+        engine.addRule(new Rule("create-build", "sale.approved",
+                List.of((event, emitter) -> emitter.emit("build.created", "build-1")),
+                Set.of("build.created")));
+
+        HandleResult result = engine.handle(new Event("sale.approved", "sale-1"));
+
+        assertEquals(List.of(new Event("build.created", "build-1")), result.emittedEvents());
+    }
+
+    @Test
+    void emittingUndeclaredEventFailsTheRule() {
+        engine.addRule(new Rule("sneaky", "sale.approved",
+                List.of((event, emitter) -> emitter.emit("sale.approved", "sale-1"))));
+
+        HandleResult result = engine.handle(new Event("sale.approved", "sale-1"));
+
+        assertEquals("sneaky", result.failures().get(0).ruleName());
+        assertTrue(result.emittedEvents().isEmpty());
+    }
+
+    @Test
+    void eventsFromAFailedRuleAreDiscarded() {
+        engine.addRule(new Rule("create-build", "sale.approved", List.of(
+                (event, emitter) -> emitter.emit("build.created", "build-1"),
+                (event, emitter) -> { throw new IllegalStateException("build service down"); }),
+                Set.of("build.created")));
+
+        HandleResult result = engine.handle(new Event("sale.approved", "sale-1"));
+
+        assertFalse(result.allSucceeded());
+        assertTrue(result.emittedEvents().isEmpty());
     }
 
     @Test

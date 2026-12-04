@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class RuleTest {
 
-    private final Action doNothing = event -> { };
+    private final Action doNothing = (event, emitter) -> { };
 
     @Test
     void matchesEventWithSameType() {
@@ -33,10 +33,10 @@ class RuleTest {
     void runsAllActionsInOrder() {
         List<String> calls = new ArrayList<>();
         Rule rule = new Rule("approve-sale", "sale.approved", List.of(
-                event -> calls.add("create build for " + event.recordId()),
-                event -> calls.add("notify manager")));
+                (event, emitter) -> calls.add("create build for " + event.recordId()),
+                (event, emitter) -> calls.add("notify manager")));
 
-        rule.run(new Event("sale.approved", "sale-1"));
+        rule.run(new Event("sale.approved", "sale-1"), (type, recordId) -> { });
 
         assertEquals(List.of("create build for sale-1", "notify manager"), calls);
     }

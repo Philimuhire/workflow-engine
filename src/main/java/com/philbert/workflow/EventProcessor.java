@@ -16,6 +16,7 @@ public class EventProcessor {
     private final Consumer<HandleResult> resultListener;
     private boolean started = false;
     private boolean accepting = true;
+    private int pending = 0;
 
     public EventProcessor(WorkflowEngine engine, int workerCount, Consumer<HandleResult> resultListener) {
         if (engine == null || resultListener == null) {
@@ -48,7 +49,19 @@ public class EventProcessor {
         if (!accepting) {
             throw new IllegalStateException("processor is shut down");
         }
+        enqueue(event);
+    }
+
+    private synchronized void enqueue(Event event) {
+        pending++;
         queue.add(event);
+    }
+
+    private synchronized void finished() {
+        pending--;
+        if (pending == 0) {
+            notifyAll();
+        }
     }
 
     public void shutdown() throws InterruptedException {
@@ -57,6 +70,9 @@ public class EventProcessor {
                 return;
             }
             accepting = false;
+            while (started && pending > 0) {
+                wait();
+            }
             for (int i = 0; i < workers.size(); i++) {
                 queue.add(STOP);
             }
@@ -78,7 +94,15 @@ public class EventProcessor {
             if (event == STOP) {
                 return;
             }
-            resultListener.accept(engine.handle(event));
+            try {
+                HandleResult result = engine.handle(event);
+                for (Event next : result.emittedEvents()) {
+                    enqueue(next);
+                }
+                resultListener.accept(result);
+            } finally {
+                finished();
+            }
         }
     }
 }

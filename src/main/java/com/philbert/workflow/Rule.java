@@ -31,9 +31,9 @@ public record Rule(String name, String triggerEventType, List<Action> actions, S
         return triggerEventType.equals(event.type());
     }
 
-    public void run(Event event) {
+    public void run(Event event, EventEmitter emitter) {
         for (Action action : actions) {
-            action.execute(event);
+            action.execute(event, emitter);
         }
     }
 }

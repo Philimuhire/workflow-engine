@@ -15,7 +15,7 @@ class LostUpdateTest {
         store.add(sale);
 
         WorkflowEngine engine = new WorkflowEngine();
-        engine.addRule(new Rule("count-payment", "sale.paid", List.of(event ->
+        engine.addRule(new Rule("count-payment", "sale.paid", List.of((event, emitter) ->
                 store.update(event.recordId(), record -> {
                     int current = (Integer) record.get("payments");
                     record.set("payments", current + 1);

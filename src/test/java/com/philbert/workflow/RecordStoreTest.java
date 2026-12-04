@@ -60,10 +60,10 @@ class RecordStoreTest {
 
     @Test
     void ruleActionCanCreateRecordInStore() {
-        Action createBuild = event -> store.add(new DataRecord("build-for-" + event.recordId(), "Build"));
+        Action createBuild = (event, emitter) -> store.add(new DataRecord("build-for-" + event.recordId(), "Build"));
         Rule rule = new Rule("approve-sale", "sale.approved", List.of(createBuild));
 
-        rule.run(new Event("sale.approved", "sale-1"));
+        rule.run(new Event("sale.approved", "sale-1"), (type, recordId) -> { });
 
         assertEquals("Build", store.findById("build-for-sale-1").orElseThrow().getType());
     }

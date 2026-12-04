@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class CycleDetectorTest {
 
     private static Rule rule(String trigger, String... emits) {
-        return new Rule("on-" + trigger, trigger, List.of(event -> { }), Set.of(emits));
+        return new Rule("on-" + trigger, trigger, List.of((event, emitter) -> { }), Set.of(emits));
     }
 
     @Test
