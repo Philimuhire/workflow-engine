@@ -1,8 +1,9 @@
 package com.philbert.workflow;
 
 import java.util.List;
+import java.util.Set;
 
-public record Rule(String name, String triggerEventType, List<Action> actions) {
+public record Rule(String name, String triggerEventType, List<Action> actions, Set<String> emittedEventTypes) {
 
     public Rule {
         if (name == null || name.isBlank()) {
@@ -14,8 +15,16 @@ public record Rule(String name, String triggerEventType, List<Action> actions) {
         if (actions == null || actions.isEmpty()) {
             throw new IllegalArgumentException("a rule needs at least one action");
         }
-        // Rules are shared by worker threads, so the caller must not be able to change the list later.
+        if (emittedEventTypes == null) {
+            throw new IllegalArgumentException("emittedEventTypes must not be null");
+        }
+        // Rules are shared by worker threads, so the caller must not be able to change these collections later.
         actions = List.copyOf(actions);
+        emittedEventTypes = Set.copyOf(emittedEventTypes);
+    }
+
+    public Rule(String name, String triggerEventType, List<Action> actions) {
+        this(name, triggerEventType, actions, Set.of());
     }
 
     public boolean matches(Event event) {

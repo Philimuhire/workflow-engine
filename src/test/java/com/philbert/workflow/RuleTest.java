@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class RuleTest {
@@ -50,7 +52,26 @@ class RuleTest {
     }
 
     @Test
+    void emitsNothingByDefault() {
+        Rule rule = new Rule("approve-sale", "sale.approved", List.of(doNothing));
+
+        assertTrue(rule.emittedEventTypes().isEmpty());
+    }
+
+    @Test
+    void changingOriginalEmittedSetDoesNotChangeRule() {
+        Set<String> emits = new HashSet<>(Set.of("build.created"));
+        Rule rule = new Rule("approve-sale", "sale.approved", List.of(doNothing), emits);
+
+        emits.add("sale.approved");
+
+        assertEquals(Set.of("build.created"), rule.emittedEventTypes());
+    }
+
+    @Test
     void rejectsInvalidRules() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Rule("approve-sale", "sale.approved", List.of(doNothing), null));
         assertThrows(IllegalArgumentException.class, () -> new Rule("", "sale.approved", List.of(doNothing)));
         assertThrows(IllegalArgumentException.class, () -> new Rule("approve-sale", null, List.of(doNothing)));
         assertThrows(IllegalArgumentException.class, () -> new Rule("approve-sale", "sale.approved", List.of()));

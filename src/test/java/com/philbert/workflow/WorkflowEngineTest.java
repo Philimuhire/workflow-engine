@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class WorkflowEngineTest {
@@ -106,6 +107,25 @@ class WorkflowEngineTest {
         engine.addRule(recordingRule("approve-sale", "sale.approved"));
 
         assertTrue(engine.handle(new Event("sale.approved", "sale-1")).allSucceeded());
+    }
+
+    @Test
+    void rejectsRuleThatWouldCreateACycle() {
+        engine.addRule(new Rule("create-build", "sale.approved", List.of(event -> { }), Set.of("build.created")));
+        Rule reapprove = new Rule("reapprove-sale", "build.created", List.of(event -> { }), Set.of("sale.approved"));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> engine.addRule(reapprove));
+
+        assertTrue(error.getMessage().contains("sale.approved -> build.created -> sale.approved"));
+        assertEquals(1, engine.getRules().size());
+    }
+
+    @Test
+    void acceptsChainOfRulesWithoutCycle() {
+        engine.addRule(new Rule("create-build", "sale.approved", List.of(event -> { }), Set.of("build.created")));
+        engine.addRule(new Rule("notify-manager", "build.created", List.of(event -> { })));
+
+        assertEquals(2, engine.getRules().size());
     }
 
     @Test
